@@ -1,9 +1,18 @@
-import { type ExtensionAPI, type ExtensionContext, FooterComponent } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, FooterComponent } from "@earendil-works/pi-coding-agent";
 import type { ProactiveCompactionSettings } from "./auto-compact.ts";
 import type { FastModeController, FastServiceTier } from "./fast.ts";
 import { type PauseController, pauseController } from "./pause.ts";
 
 const FAST_FOOTER_PATCH = Symbol.for("@izhimu/pi-cliproxyapi-provider/fast-footer-patch");
+
+// omp's bundled pi-coding-agent has no FooterComponent export, so the class is
+// injected at activation via a guarded dynamic import instead of a static
+// named import (which would fail ESM validation on omp). Undefined = no-op.
+type FooterComponentClass = { prototype: FooterComponent };
+let FooterComponentRuntime: FooterComponentClass | undefined;
+export function setFooterComponentClass(cls: FooterComponentClass | undefined): void {
+	FooterComponentRuntime = cls;
+}
 const FAST_REFRESH_STATUS_KEY = "cliproxyapi-fast-refresh";
 // Orange labels: truecolor #ffa500, xterm 214
 const ORANGE_TRUECOLOR = "\x1b[38;2;255;165;0m";
@@ -69,7 +78,8 @@ export function formatOrangeLabel(theme: { getColorMode?: () => string } | undef
 }
 
 function installFooterPatch(controller: FastFooterController): void {
-	const prototype = FooterComponent.prototype as PatchableFooterPrototype;
+	if (!FooterComponentRuntime) return;
+	const prototype = FooterComponentRuntime.prototype as PatchableFooterPrototype;
 	let patchState = prototype[FAST_FOOTER_PATCH];
 	if (!patchState) {
 		const originalRender = prototype.render;
@@ -129,7 +139,8 @@ function installFooterPatch(controller: FastFooterController): void {
 }
 
 function removeFooterPatch(controller: FastFooterController): void {
-	const prototype = FooterComponent.prototype as PatchableFooterPrototype;
+	if (!FooterComponentRuntime) return;
+	const prototype = FooterComponentRuntime.prototype as PatchableFooterPrototype;
 	const patchState = prototype[FAST_FOOTER_PATCH];
 	if (!patchState) return;
 

@@ -14,9 +14,13 @@ import {
 	wrapStreamForServiceTier,
 } from "../extensions/codex-stream.ts";
 import { FastModeController } from "../extensions/fast.ts";
-import { FastFooterController, formatFastModelStatus } from "../extensions/fast-footer.ts";
+import { FastFooterController, formatFastModelStatus, setFooterComponentClass } from "../extensions/fast-footer.ts";
 import { loadMappedModels } from "../extensions/lib.ts";
 import { PauseController } from "../extensions/pause.ts";
+
+// Activation injects the class via a guarded dynamic import in production;
+// tests run against pi's package, so inject it directly.
+setFooterComponentClass(FooterComponent);
 
 const model = {
 	id: "gpt-5.4",

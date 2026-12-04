@@ -41,7 +41,7 @@ import {
 	wrapStreamForServiceTier,
 } from "./codex-stream.ts";
 import { FastModeController, type FastPreference } from "./fast.ts";
-import { FastFooterController } from "./fast-footer.ts";
+import { FastFooterController, setFooterComponentClass } from "./fast-footer.ts";
 import {
 	type CliproxyConfigFile,
 	CONFIG_FILE_NAME,
@@ -509,6 +509,15 @@ async function resolveDecisionsClassify(): Promise<void> {
 		decisionsClassify = builtinProviders().find((provider) => provider.id === "openai")?.classify;
 	} catch {
 		decisionsClassify = undefined;
+	}
+	// omp's bundled pi-coding-agent exports no FooterComponent; a static named
+	// import would fail ESM validation there, so probe it dynamically. The
+	// destructure yields undefined on omp and the footer patch stays a no-op.
+	try {
+		const { FooterComponent } = await import("@earendil-works/pi-coding-agent");
+		setFooterComponentClass(FooterComponent);
+	} catch {
+		setFooterComponentClass(undefined);
 	}
 }
 

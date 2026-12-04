@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.1-2] - 2026-12-04
+
+### Fixed
+
+- **oh-my-pi install failure**: `fast-footer.ts` statically imported the `FooterComponent` value from `@earendil-works/pi-coding-agent`, but omp's bundled module has no such export (UI renderers moved to pi-tui), so ESM validation rejected the whole extension at install. The import is now type-only; the class is injected at activation through a guarded dynamic import and the footer patch is a no-op when the host lacks it (omp). pi behavior is unchanged.
+
+### Testing
+
+- TypeScript, Biome, and all 235 Vitest tests pass; the omp simulation now also strips `FooterComponent` from the mocked host module and asserts tui `session_start`/`session_shutdown` stay no-ops.
+
 ## [1.5.1-1] - 2026-12-04
 
 ### Changed

@@ -11,6 +11,15 @@ vi.mock("@earendil-works/pi-ai/providers/all", () => {
 	throw new Error("Cannot find module '@earendil-works/pi-ai/providers/all'");
 });
 
+// Simulate oh-my-pi: its bundled pi-coding-agent exports no FooterComponent
+// (UI renderers moved to pi-tui), so the dynamic probe must yield undefined
+// and the footer patch must stay a no-op.
+vi.mock("@earendil-works/pi-coding-agent", async (importOriginal) => {
+	const mod = await importOriginal<Record<string, unknown>>();
+	const { FooterComponent: _omitted, ...rest } = mod;
+	return rest;
+});
+
 import providerExtension from "../extensions/index.ts";
 
 const tempPaths: string[] = [];
@@ -43,11 +52,16 @@ describe("decisions models without host classifier support (omp)", () => {
 			if (String(input).includes("models.dev")) return Response.json({});
 			return Response.json({ models });
 		});
+		const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>();
 		const pi = {
 			registerCommand: vi.fn(),
 			unregisterProvider: vi.fn(),
 			registerProvider: vi.fn(),
-			on: vi.fn(),
+			on: vi.fn((event: string, handler: (...args: unknown[]) => unknown) => {
+				const list = listeners.get(event) ?? [];
+				list.push(handler);
+				listeners.set(event, list);
+			}),
 		} as unknown as ExtensionAPI;
 
 		const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
@@ -68,6 +82,15 @@ describe("decisions models without host classifier support (omp)", () => {
 			// The capability is still cached so a later pi host can register it.
 			const diskCache = loadModelsCache(agentDir, baseUrl);
 			expect(diskCache?.models.find((model) => model.id === "ticket-router")?.decisions).toBe(true);
+			// Footer patch is a no-op without FooterComponent: tui session_start
+			// and session_shutdown must not throw.
+			const tuiCtx = { mode: "tui", ui: { setStatus: vi.fn(), notify: vi.fn() } };
+			for (const handler of listeners.get("session_start") ?? []) {
+				await handler({ type: "session_start" }, tuiCtx);
+			}
+			for (const handler of listeners.get("session_shutdown") ?? []) {
+				await handler({ type: "session_shutdown" }, tuiCtx);
+			}
 		} finally {
 			if (previousAgentDir === undefined) {
 				delete process.env.PI_CODING_AGENT_DIR;
