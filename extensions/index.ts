@@ -23,10 +23,16 @@ import type {
 	Model,
 	OAuthCredentials,
 	OAuthLoginCallbacks,
+	Provider,
 	SimpleStreamOptions,
 	StreamFunction,
 } from "@earendil-works/pi-ai";
-import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import {
+	type ExtensionAPI,
+	type ExtensionContext,
+	getAgentDir,
+	type ProviderModelConfig,
+} from "@earendil-works/pi-coding-agent";
 import { ProactiveCompactionController } from "./auto-compact.ts";
 import {
 	CLIPROXYAPI_CODEX_API,
@@ -490,6 +496,22 @@ function createOAuthHandlers(options: {
 	};
 }
 
+type DecisionsClassify = NonNullable<Provider["classify"]>;
+let decisionsClassify: DecisionsClassify | undefined;
+
+// Dual-host: omp's bundled pi-ai has no `providers/all` subpath (and no
+// openai `classify`), so a static import would fail module resolution there.
+// Probe dynamically; on failure decisions models are skipped at registration
+// (the pre-1.5.1 behavior), chat models are unaffected.
+async function resolveDecisionsClassify(): Promise<void> {
+	try {
+		const { builtinProviders } = await import("@earendil-works/pi-ai/providers/all");
+		decisionsClassify = builtinProviders().find((provider) => provider.id === "openai")?.classify;
+	} catch {
+		decisionsClassify = undefined;
+	}
+}
+
 function registerProvider(
 	pi: ExtensionAPI,
 	options: {
@@ -521,6 +543,23 @@ function registerProvider(
 	const refreshCoordinator = options.refreshCoordinator ?? new ModelRefreshCoordinator();
 
 	const endpoints = resolveEndpoints(baseUrlInput);
+	const classify = models?.some((model) => model.decisions === true) ? decisionsClassify : undefined;
+	const registeredModels = models?.flatMap<ProviderModelConfig>((model) => {
+		if (model.decisions !== true) return [model];
+		if (!classify) return [];
+		return [
+			{
+				type: "classifier",
+				api: "openai-decisions",
+				id: model.id,
+				name: model.name,
+				baseUrl: new URL(".", endpoints.modelsUrl).href,
+				input: model.input,
+				cost: model.cost,
+				contextWindow: model.contextWindow,
+			},
+		];
+	});
 	const oauth = createOAuthHandlers({
 		pi,
 		agentDir,
@@ -547,7 +586,8 @@ function registerProvider(
 		// (config file / env). Never pass both for /login flows.
 		oauth,
 		...(apiKey ? { apiKey } : {}),
-		...(models && models.length > 0 ? { models } : {}),
+		...(models?.length ? { models: registeredModels } : {}),
+		...(classify ? { classifiers: { "openai-decisions": { classify } } } : {}),
 	});
 }
 
@@ -785,6 +825,7 @@ export { resolveEndpoints, toPiModel } from "./lib.ts";
 
 export default async function (pi: ExtensionAPI): Promise<void> {
 	const agentDir = getAgentDir();
+	await resolveDecisionsClassify();
 	let configFile: CliproxyConfigFile = {};
 	try {
 		configFile = loadConfigFile(agentDir);

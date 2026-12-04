@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.1-1] - 2026-12-04
+
+### Changed
+
+- Sync upstream 1.5.1 Decisions classifier registration: catalog entries with `supports_decisions: true` are kept despite `visibility: "hide"`, carry a cached `decisions` capability flag, are excluded from Fast service-tier handling, and register as `openai-decisions` classifier models on pi.
+- Dual-host adaptation: the `builtinProviders` probe from `@earendil-works/pi-ai/providers/all` is a guarded dynamic import because oh-my-pi's bundled pi-ai has no such subpath and its `registerProvider` has no `classifiers` field; on omp, decisions models are skipped at registration (the pre-1.5.1 behavior) while chat models are unaffected.
+
+### Testing
+
+- TypeScript, Biome, and all 235 Vitest tests pass, including the ported upstream Decisions registration/cache regression and a new omp regression proving decisions models are dropped without a `classifiers` key when classifier support is unavailable.
+
 ## [1.5.0-1] - 2026-11-19
 
 ### Changed
